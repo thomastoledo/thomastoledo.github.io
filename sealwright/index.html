@@ -1,0 +1,303 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta
+      name="description"
+      content="Sealwright seals a short message with an RSA public key, in your browser, so that only the holder of the private key can open it."
+    />
+    <link
+      rel="icon"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%2307090c'/%3E%3Ccircle cx='32' cy='32' r='17' fill='%23a8323e'/%3E%3Ccircle cx='32' cy='32' r='11' fill='none' stroke='%23e9c7a0' stroke-width='2'/%3E%3Cpath d='M32 24v16M24 32h16' stroke='%23e9c7a0' stroke-width='2' stroke-linecap='round'/%3E%3C/svg%3E"
+    />
+    <title>Sealwright</title>
+    <style>
+      :root {
+        color-scheme: dark;
+        --ink: #e6e1d6;
+        --muted: #9a968d;
+        --line: #2a2d33;
+        --wax: #a8323e;
+        --wax-light: #c8505c;
+        --bg: #07090c;
+        --field: #0e1116;
+        font-family: "IBM Plex Mono", ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        min-height: 100vh;
+        background: radial-gradient(circle at 50% -20%, #1a1216 0, var(--bg) 60%);
+        color: var(--ink);
+        display: flex;
+        justify-content: center;
+      }
+      main {
+        width: min(720px, 100%);
+        padding: 48px 20px 64px;
+      }
+      h1 {
+        margin: 0 0 6px;
+        font-size: 1.6rem;
+        letter-spacing: 0.08em;
+        font-weight: 600;
+      }
+      .tagline {
+        margin: 0 0 32px;
+        color: var(--muted);
+        font-size: 0.9rem;
+        line-height: 1.6;
+      }
+      label {
+        display: block;
+        margin: 22px 0 8px;
+        font-size: 0.8rem;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+        color: var(--muted);
+      }
+      textarea,
+      input {
+        width: 100%;
+        padding: 12px 14px;
+        border: 1px solid var(--line);
+        border-radius: 6px;
+        background: var(--field);
+        color: var(--ink);
+        font: inherit;
+        font-size: 0.85rem;
+        line-height: 1.5;
+      }
+      textarea {
+        resize: vertical;
+      }
+      #public-key {
+        min-height: 150px;
+      }
+      #sealed {
+        min-height: 130px;
+        word-break: break-all;
+      }
+      textarea:focus,
+      input:focus {
+        outline: 1px solid var(--wax-light);
+        outline-offset: 1px;
+      }
+      .actions {
+        display: flex;
+        gap: 12px;
+        align-items: center;
+        margin-top: 22px;
+        flex-wrap: wrap;
+      }
+      button {
+        padding: 10px 18px;
+        border: 1px solid var(--wax);
+        border-radius: 6px;
+        background: var(--wax);
+        color: #fff6ec;
+        font: inherit;
+        font-size: 0.85rem;
+        letter-spacing: 0.06em;
+        cursor: pointer;
+      }
+      button:hover,
+      button:focus-visible {
+        background: var(--wax-light);
+      }
+      button.secondary {
+        background: transparent;
+        color: var(--ink);
+        border-color: var(--line);
+      }
+      button.secondary:hover,
+      button.secondary:focus-visible {
+        border-color: var(--muted);
+        background: transparent;
+      }
+      button[disabled] {
+        opacity: 0.5;
+        cursor: default;
+      }
+      .status {
+        min-height: 1.4em;
+        margin: 0;
+        font-size: 0.82rem;
+        color: var(--muted);
+      }
+      .status.error {
+        color: #e0727c;
+      }
+      .output[hidden] {
+        display: none;
+      }
+      details {
+        margin-top: 40px;
+        color: var(--muted);
+        font-size: 0.82rem;
+        line-height: 1.7;
+      }
+      summary {
+        cursor: pointer;
+        color: var(--ink);
+      }
+      code {
+        color: var(--ink);
+      }
+      a {
+        color: var(--ink);
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>Sealwright</h1>
+      <p class="tagline">
+        Seal a few words with someone's public key. Once sealed, only the holder of the matching private key can open
+        them. Everything happens in your browser: neither the key nor the words leave this page.
+      </p>
+
+      <form id="seal-form">
+        <label for="public-key">Public key (PEM)</label>
+        <textarea
+          id="public-key"
+          spellcheck="false"
+          autocomplete="off"
+          placeholder="-----BEGIN PUBLIC KEY-----&#10;...&#10;-----END PUBLIC KEY-----"
+          required
+        ></textarea>
+
+        <label for="words">Words to seal</label>
+        <input id="words" type="text" spellcheck="false" autocomplete="off" required />
+
+        <div class="actions">
+          <button type="submit" id="seal-button">Seal</button>
+          <p class="status" id="status" role="status" aria-live="polite"></p>
+        </div>
+      </form>
+
+      <div class="output" id="output" hidden>
+        <label for="sealed">Sealed words (base64)</label>
+        <textarea id="sealed" readonly spellcheck="false"></textarea>
+        <div class="actions">
+          <button type="button" class="secondary" id="copy-button">Copy</button>
+        </div>
+      </div>
+
+      <details>
+        <summary>How is it sealed?</summary>
+        <p>
+          Sealwright uses RSA-OAEP with SHA-256 through the browser's
+          <a href="https://developer.mozilla.org/en-US/docs/Web/API/SubtleCrypto/encrypt">Web Crypto API</a>.
+          The key must be an RSA public key in PEM form, starting with <code>-----BEGIN PUBLIC KEY-----</code>.
+          RSA can only seal short messages: a 2048-bit key holds up to 190 bytes.
+        </p>
+        <p>
+          Each seal is different, even for the same words, because OAEP adds randomness. The command line gives
+          the same kind of result:
+          <code>printf '%s' 'your words' | openssl pkeyutl -encrypt -pubin -inkey key.pem -pkeyopt rsa_padding_mode:oaep -pkeyopt rsa_oaep_md:sha256 | base64</code>
+        </p>
+      </details>
+    </main>
+
+    <script>
+      const form = document.getElementById("seal-form");
+      const keyField = document.getElementById("public-key");
+      const wordsField = document.getElementById("words");
+      const sealButton = document.getElementById("seal-button");
+      const statusLine = document.getElementById("status");
+      const output = document.getElementById("output");
+      const sealedField = document.getElementById("sealed");
+      const copyButton = document.getElementById("copy-button");
+
+      function setStatus(text, isError = false) {
+        statusLine.textContent = text;
+        statusLine.classList.toggle("error", isError);
+      }
+
+      function pemToDer(pem) {
+        const match = pem.match(/-----BEGIN PUBLIC KEY-----([\s\S]*?)-----END PUBLIC KEY-----/);
+        if (!match) {
+          if (/BEGIN RSA PUBLIC KEY/.test(pem)) {
+            throw new Error("This is a PKCS#1 key. Convert it first: openssl rsa -RSAPublicKey_in -in key.pem -pubout");
+          }
+          if (/PRIVATE KEY/.test(pem)) {
+            throw new Error("This is a private key. Never share it: paste the public key instead.");
+          }
+          throw new Error("The key must start with -----BEGIN PUBLIC KEY-----.");
+        }
+        const base64 = match[1].replace(/\s+/g, "");
+        const binary = atob(base64);
+        const bytes = new Uint8Array(binary.length);
+        for (let index = 0; index < binary.length; index += 1) {
+          bytes[index] = binary.charCodeAt(index);
+        }
+        return bytes.buffer;
+      }
+
+      function toBase64(buffer) {
+        const bytes = new Uint8Array(buffer);
+        let binary = "";
+        for (const byte of bytes) {
+          binary += String.fromCharCode(byte);
+        }
+        return btoa(binary);
+      }
+
+      async function seal(pem, words) {
+        const key = await crypto.subtle.importKey(
+          "spki",
+          pemToDer(pem),
+          { name: "RSA-OAEP", hash: "SHA-256" },
+          false,
+          ["encrypt"]
+        );
+        const sealed = await crypto.subtle.encrypt({ name: "RSA-OAEP" }, key, new TextEncoder().encode(words));
+        return toBase64(sealed);
+      }
+
+      form.addEventListener("submit", async (event) => {
+        event.preventDefault();
+        const words = wordsField.value;
+        if (!words) {
+          return;
+        }
+
+        if (!window.crypto?.subtle) {
+          setStatus("This browser cannot seal here: open the page over https.", true);
+          return;
+        }
+
+        sealButton.disabled = true;
+        setStatus("sealing...");
+        try {
+          sealedField.value = await seal(keyField.value.trim(), words);
+          output.hidden = false;
+          setStatus("sealed.");
+        } catch (error) {
+          output.hidden = true;
+          const message =
+            error instanceof Error && error.message && error.name === "Error"
+              ? error.message
+              : "This key could not seal these words. Check that it is a whole RSA public key, and that the words are short.";
+          setStatus(message, true);
+        } finally {
+          sealButton.disabled = false;
+        }
+      });
+
+      copyButton.addEventListener("click", async () => {
+        try {
+          await navigator.clipboard.writeText(sealedField.value);
+          setStatus("copied.");
+        } catch {
+          sealedField.select();
+          setStatus("select the sealed words and copy them.");
+        }
+      });
+    </script>
+  </body>
+</html>
