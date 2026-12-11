@@ -35,6 +35,13 @@ layout: default
 </div>
 
 <script>
+  // Lets the site's 404 know this page was reached (its meridian hints then point north).
+  try {
+    window.localStorage.setItem("orbital-noise:1626", "seen");
+  } catch (_error) {
+    // Private mode: the 404 keeps its first hints.
+  }
+
   const smiley = document.querySelector("[data-arago='true']");
   const hintDelayMs = 5000;
   const pageEnteredAt = Date.now();
