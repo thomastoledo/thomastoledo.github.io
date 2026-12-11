@@ -1,0 +1,1 @@
+import{a,b as e,c as r}from"./chunk-N5FSDKWY.js";import"./chunk-MQTJ23TV.js";var o=r("gold"),t=e(o),n=t.generateWallpaper,c=t.generateWallpaperAsync;export{a as DEFAULT_OPTIONS,n as generateWallpaper,c as generateWallpaperAsync};
